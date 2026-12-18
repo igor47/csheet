@@ -19,6 +19,9 @@ export const BLOCKED_SUBNETS: ReadonlyArray<readonly [string, number, "ipv4" | "
   ["107.173.160.0", 24, "ipv4"],
   ["198.46.154.0", 24, "ipv4"],
   ["206.168.173.0", 24, "ipv4"],
+  // M247 Tokyo (AS9009): brute-forced login codes and took over accounts, 2026-12-17.
+  ["2001:ac8:40::", 48, "ipv6"],
+  ["135.136.27.0", 24, "ipv4"],
 ]
 
 const blocklist = new BlockList()

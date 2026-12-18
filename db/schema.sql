@@ -1,7 +1,7 @@
-\restrict IUFtfp8Ve96S7gnRVRmZBnc30URTVaduHdadpLyUYMUFLYpdXIopBcsic7lyN76
+\restrict 7FU1ob4dau4AxoCl6JsrwgoF1YuEaDALWpriZWefZ3FYR3GaRwBxuYLADcPcqCe
 
 -- Dumped from database version 16.10
--- Dumped by pg_dump version 18.6
+-- Dumped by pg_dump version 18.7
 
 SET statement_timeout = 0;
 SET lock_timeout = 0;
@@ -55,7 +55,8 @@ CREATE TABLE public.auth_tokens (
     otp_code_hash text NOT NULL,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     expires_at timestamp with time zone NOT NULL,
-    used_at timestamp with time zone
+    used_at timestamp with time zone,
+    failed_attempts integer DEFAULT 0 NOT NULL
 );
 
 
@@ -913,6 +914,13 @@ CREATE INDEX idx_auth_tokens_expires_at ON public.auth_tokens USING btree (expir
 
 
 --
+-- Name: idx_auth_tokens_lower_email; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_auth_tokens_lower_email ON public.auth_tokens USING btree (lower(email));
+
+
+--
 -- Name: idx_auth_tokens_session_token_hash; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1686,7 +1694,7 @@ ALTER TABLE ONLY public.items
 -- PostgreSQL database dump complete
 --
 
-\unrestrict IUFtfp8Ve96S7gnRVRmZBnc30URTVaduHdadpLyUYMUFLYpdXIopBcsic7lyN76
+\unrestrict 7FU1ob4dau4AxoCl6JsrwgoF1YuEaDALWpriZWefZ3FYR3GaRwBxuYLADcPcqCe
 
 
 --
@@ -1750,4 +1758,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261012050000'),
     ('20261012170526'),
     ('20261012170728'),
-    ('20261012173005');
+    ('20261012173005'),
+    ('20261218030121');

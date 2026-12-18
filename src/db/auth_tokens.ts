@@ -10,6 +10,7 @@ export interface AuthToken {
   created_at: string
   expires_at: string
   used_at: string | null
+  failed_attempts: number
 }
 
 export interface CreateAuthTokenResult {
@@ -97,7 +98,7 @@ export async function canRequestOtp(db: SQL, email: string): Promise<boolean> {
   const result = await db`
     SELECT COUNT(*) as count
     FROM auth_tokens
-    WHERE email = ${email}
+    WHERE lower(email) = lower(${email})
       AND created_at > ${oneHourAgo.toISOString()}
   `
 
@@ -114,14 +115,18 @@ export async function validateOtp(db: SQL, email: string, otpCode: string): Prom
   const otpCodeHash = await hashValue(otpCode)
   const now = new Date()
 
-  // Get all unused, non-expired tokens for this email
+  // Charge one attempt to every live token for this email before comparing,
+  // and only compare tokens that still had attempts left. The UPDATE takes row
+  // locks, so concurrent guesses are serialized: each token can be guessed at
+  // most otpMaxAttempts times in total, however many requests arrive at once.
   const results = await db`
-    SELECT *
-    FROM auth_tokens
-    WHERE email = ${email}
+    UPDATE auth_tokens
+    SET failed_attempts = failed_attempts + 1
+    WHERE lower(email) = lower(${email})
       AND used_at IS NULL
       AND expires_at > ${now.toISOString()}
-    ORDER BY id DESC
+      AND failed_attempts < ${config.otpMaxAttempts}
+    RETURNING *
   `
 
   // Use timing-safe comparison to prevent info leakage

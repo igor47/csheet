@@ -477,6 +477,62 @@ describe("POST /login/otp", () => {
     })
   })
 
+  describe("guess limit", () => {
+    async function guess(email: string, code: string) {
+      const formData = new FormData()
+      formData.append("email", email)
+      formData.append("otp_code", code)
+      return makeRequest(testCtx.app, "/login/otp", { method: "POST", body: formData })
+    }
+
+    test("a code stops working after too many wrong guesses", async () => {
+      const token = await authTokenFactory.create({ email: "guess@example.com" }, testCtx.db)
+      const wrong = token.otpCode === "000000" ? "111111" : "000000"
+
+      for (let i = 0; i < config.otpMaxAttempts; i++) {
+        const response = await guess(token.email, wrong)
+        expect(response.headers.get("Location")).toContain("/login/otp")
+      }
+
+      const response = await guess(token.email, token.otpCode)
+      expect(response.headers.get("Location")).toContain("/login/otp")
+      expect(response.headers.get("Set-Cookie")).not.toContain("user_id")
+    })
+
+    test("concurrent guesses cannot exceed the limit", async () => {
+      const token = await authTokenFactory.create({ email: "burst@example.com" }, testCtx.db)
+      const wrong = token.otpCode === "000000" ? "111111" : "000000"
+
+      await Promise.all(
+        Array.from({ length: config.otpMaxAttempts * 4 }, () => guess(token.email, wrong))
+      )
+
+      const [row] = await testCtx.db`SELECT failed_attempts FROM auth_tokens WHERE id = ${token.id}`
+      expect(row.failed_attempts).toBe(config.otpMaxAttempts)
+      const response = await guess(token.email, token.otpCode)
+      expect(response.headers.get("Set-Cookie")).not.toContain("user_id")
+    })
+
+    test("a correct code still works after a few typos", async () => {
+      const token = await authTokenFactory.create({ email: "typo@example.com" }, testCtx.db)
+      const wrong = token.otpCode === "000000" ? "111111" : "000000"
+
+      for (let i = 0; i < config.otpMaxAttempts - 1; i++) {
+        await guess(token.email, wrong)
+      }
+
+      const response = await guess(token.email, token.otpCode)
+      expect(response.headers.get("Set-Cookie")).toContain("user_id")
+    })
+
+    test("matches the code's email case-insensitively", async () => {
+      const token = await authTokenFactory.create({ email: "Mixed@Example.com" }, testCtx.db)
+
+      const response = await guess("mixed@example.com", token.otpCode)
+      expect(response.headers.get("Set-Cookie")).toContain("user_id")
+    })
+  })
+
   describe("with expired OTP", () => {
     test("rejects expired token", async () => {
       const token = await authTokenFactory.create({ email: "test@example.com" }, testCtx.db)
@@ -658,6 +714,23 @@ describe("OTP rate limiting", () => {
     // Check for error flash message
     const setCookie = response.headers.get("Set-Cookie")
     expect(setCookie).toContain("flash")
+  })
+
+  test("counts differently-cased spellings of an email together", async () => {
+    const spellings = ["case@example.com", "Case@example.com", "CASE@example.com"]
+    for (const email of spellings) {
+      const formData = new FormData()
+      formData.append("email", email)
+      formData.append("altcha", await solvedAltchaPayload())
+      await makeRequest(testCtx.app, "/login", { method: "POST", body: formData })
+    }
+
+    const formData = new FormData()
+    formData.append("email", "cAsE@example.com")
+    formData.append("altcha", await solvedAltchaPayload())
+    const response = await makeRequest(testCtx.app, "/login", { method: "POST", body: formData })
+
+    expect(response.headers.get("Location")).toBe("/login")
   })
 })
 

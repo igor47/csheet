@@ -24,6 +24,13 @@ describe("IP blocklist middleware", () => {
     expect(res.status).toBe(403)
   })
 
+  test("blocks the M247 Tokyo ranges used in the 2026-12-17 attack", async () => {
+    for (const ip of ["135.136.27.157", "2001:ac8:40:122:0:1:8b45:c3ea"]) {
+      const res = await makeRequest(testCtx.app, "/login", { headers: { "x-forwarded-for": ip } })
+      expect(res.status).toBe(403)
+    }
+  })
+
   test("uses the last XFF entry, so a spoofed prefix cannot evade the block", async () => {
     const res = await makeRequest(testCtx.app, "/login", {
       headers: { "x-forwarded-for": "8.8.8.8, 192.210.150.10" },

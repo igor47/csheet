@@ -30,6 +30,8 @@ export const config = {
 
   otpExpiryMinutes: parseInt(process.env.OTP_EXPIRY_MINUTES || "15", 10),
   otpRateLimitPerHour: parseInt(process.env.OTP_RATE_LIMIT_PER_HOUR || "3", 10),
+  // Guesses allowed against each login code before it stops working.
+  otpMaxAttempts: parseInt(process.env.OTP_MAX_ATTEMPTS || "5", 10),
 
   // ALTCHA proof-of-work protects the login form (always on). The dev default
   // key mirrors cookieSecret; production overrides via ALTCHA_HMAC_KEY secret.

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test"
 import type { Upload } from "@src/db/uploads"
 import { MAX_UPLOAD_SIZE, UploadStatus } from "@src/db/uploads"
 import type { User } from "@src/db/users"
+import { generatePresignedUploadUrl, generateS3Key } from "@src/services/s3"
 import { useTestApp } from "@src/test/app"
 import { uploadFactory } from "@src/test/factories/upload"
 import { userFactory } from "@src/test/factories/user"
@@ -215,6 +216,34 @@ describe("GET /uploads/:id", () => {
       expect(response.status).toBe(500)
       const data = await response.json()
       expect(data.error).toBeDefined()
+    })
+  })
+
+  describe("with a file in storage", () => {
+    test("serves it as an inert image: nosniff and a sandbox CSP", async () => {
+      const user = await userFactory.create({}, testCtx.db)
+      const upload = await uploadFactory.create(
+        { user_id: user.id, status: UploadStatus.PENDING, content_type: "image/png" },
+        testCtx.db
+      )
+      const key = generateS3Key(upload.id, "image/png")
+      // An HTML payload declared as a PNG, as in the 2026-12-17 attack.
+      const put = await fetch(await generatePresignedUploadUrl(key, "image/png"), {
+        method: "PUT",
+        headers: { "Content-Type": "image/png" },
+        body: "<!doctype html><script>alert(1)</script>",
+      })
+      expect(put.ok).toBe(true)
+      await testCtx.db`
+        UPDATE uploads SET status = ${UploadStatus.COMPLETE}, s3_key = ${key} WHERE id = ${upload.id}
+      `
+
+      const response = await makeRequest(testCtx.app, `/uploads/${upload.id}`, { user })
+
+      expect(response.status).toBe(200)
+      expect(response.headers.get("Content-Type")).toBe("image/png")
+      expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff")
+      expect(response.headers.get("Content-Security-Policy")).toContain("sandbox")
     })
   })
 

@@ -112,6 +112,13 @@ uploadsRoutes.get("/uploads/:id", async (c) => {
       c.header("Content-Type", file.contentType)
     }
 
+    // Uploads are user-supplied: never let a browser treat one as a page.
+    // nosniff makes it trust the declared image type rather than guess (an
+    // HTML file uploaded as image/png stays an inert image), and the sandbox
+    // CSP stops scripts even if a file is opened directly.
+    c.header("X-Content-Type-Options", "nosniff")
+    c.header("Content-Security-Policy", "default-src 'none'; img-src 'self'; sandbox")
+
     // Set content length if available
     if (file.contentLength) {
       c.header("Content-Length", file.contentLength.toString())
